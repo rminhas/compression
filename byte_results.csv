@@ -1,0 +1,19 @@
+fixture,sequence,input_bytes,model,payload_bits_per_byte,archive_bits_per_byte
+alternating,original,16384,uniform,8.0005,8.0127
+alternating,original,16384,order0,1.1157,1.1279
+alternating,original,16384,order1,0.2017,0.2139
+alternating,shuffled,16384,uniform,8.0005,8.0127
+alternating,shuffled,16384,order0,1.1157,1.1279
+alternating,shuffled,16384,order1,1.2007,1.2129
+regime change,original,16384,uniform,8.0005,8.0127
+regime change,original,16384,order0,3.1133,3.1255
+regime change,original,16384,order1,2.5542,2.5664
+regime change,shuffled,16384,uniform,8.0005,8.0127
+regime change,shuffled,16384,order0,3.1133,3.1255
+regime change,shuffled,16384,order1,3.5430,3.5552
+gzip,original,16124,uniform,8.0005,8.0129
+gzip,original,16124,order0,8.0283,8.0407
+gzip,original,16124,order1,8.0412,8.0536
+gzip,shuffled,16124,uniform,8.0005,8.0129
+gzip,shuffled,16124,order0,8.0283,8.0407
+gzip,shuffled,16124,order1,8.0461,8.0585
