@@ -2,9 +2,10 @@
 import argparse
 from itertools import accumulate
 from pathlib import Path
+import sys
 import zlib
 
-from arithtext import HEADER, decode_symbols, encode_symbols
+from arithtext import HEADER, decode_symbols, encode_symbols, gzip_report
 
 MODELS = ("uniform", "order0", "order1")
 UNIFORM = tuple(range(257))
@@ -80,10 +81,17 @@ if __name__ == "__main__":
     for command in ("encode", "decode"):
         sub = commands.add_parser(command)
         sub.add_argument("input", type=Path)
-        sub.add_argument("output", type=Path)
+        sub.add_argument("output", type=Path, nargs="?" if command == "encode" else None)
         if command == "encode":
+            sub.add_argument("--compare-gzip", action="store_true",
+                             help="compare complete archive sizes with gzip level 9 on stderr")
             sub.add_argument("--model", choices=MODELS, default="order1")
     args = parser.parse_args()
+    if args.output is None and not args.compare_gzip:
+        parser.error("supply an output path or --compare-gzip")
     source = args.input.read_bytes()
     result = encode(source, args.model) if args.command == "encode" else decode(source)
-    args.output.write_bytes(result)
+    if args.command == "encode" and args.compare_gzip:
+        print(gzip_report(source, len(result)), file=sys.stderr)
+    if args.output is not None:
+        args.output.write_bytes(result)
