@@ -1,5 +1,6 @@
 """Lossless integer arithmetic coding with a static English byte model."""
 import argparse
+import gzip
 import math
 from collections import Counter
 from bisect import bisect_right
@@ -173,6 +174,16 @@ def shannon_report(data, ideal, rounded, archive_bytes, header_bytes):
     ])
 
 
+def gzip_size(data):
+    return len(gzip.compress(data, compresslevel=9, mtime=0))
+
+
+def gzip_report(data, archive_size):
+    baseline = gzip_size(data)
+    return (f"Input: {len(data)} bytes | Archive: {archive_size} bytes | "
+            f"gzip -9: {baseline} bytes | Archive minus gzip: {archive_size - baseline:+d} bytes")
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Compress a file with arithmetic coding or recover its original bytes.",
@@ -193,6 +204,8 @@ including the model identifier and message length.""")
     parser.add_argument("--shannon", action="store_true",
                         help="encode only: compare payload bits per character with Shannon's published estimate for printed English on stderr. "
                              "Omit OUTPUT to show the report alone")
+    parser.add_argument("--compare-gzip", action="store_true",
+                        help="encode only: compare complete archive sizes with gzip level 9 on stderr")
     formats = parser.add_mutually_exclusive_group()
     formats.add_argument("--decimal", action="store_true",
                          help="encode only: print the payload bytes as one unsigned big-endian decimal integer")
@@ -211,8 +224,11 @@ including the model identifier and message length.""")
         parser.error("decimal output requires encode")
     if args.shannon and args.action != "encode":
         parser.error("--shannon requires encode")
+    if args.compare_gzip and args.action != "encode":
+        parser.error("--compare-gzip requires encode")
+    report = args.shannon or args.compare_gzip
     stats = {} if args.shannon else None
-    if not (show_decimal or args.shannon) and args.output is None:
+    if not (show_decimal or report) and args.output is None:
         parser.error("an output path is required for binary output")
     if args.config and args.config.suffix == ".toml":
         from neural import HEADER as archive_header, transform
@@ -221,7 +237,7 @@ including the model identifier and message length.""")
     else:
         archive_header = HEADER
         config = args.config.read_text().strip() if args.config else "english"
-        data = args.input.read_bytes() if args.shannon or args.impl == "python" else None
+        data = args.input.read_bytes() if report or args.impl == "python" else None
         if args.shannon:
             cdf = table(config)
             ideal = math.fsum(count * math.log2(cdf[-1] / (cdf[b+1] - cdf[b]))
@@ -229,7 +245,7 @@ including the model identifier and message length.""")
             stats.update(ideal_bits=ideal, rounded_bits=ideal)
         if args.impl == "rust":
             exe = Path(__file__).resolve().parent / "target/release/arithtext"
-            source = "-" if args.shannon else args.input
+            source = "-" if report else args.input
             result = subprocess.check_output([exe, args.action, source, "-", config], input=data)
         else:
             codec = encode if args.action == "encode" else decode
@@ -237,8 +253,10 @@ including the model identifier and message length.""")
     if args.shannon:
         print(shannon_report(data, stats["ideal_bits"], stats["rounded_bits"],
                              len(result), archive_header.size), file=sys.stderr)
-        if args.output is None and not show_decimal:
-            return
+    if args.compare_gzip:
+        print(gzip_report(data, len(result)), file=sys.stderr)
+    if report and args.output is None and not show_decimal:
+        return
     if show_decimal:
         number = decimal_payload(result[archive_header.size:], args.decimal_fraction)
         result = (number + "\n").encode("ascii")
