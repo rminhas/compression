@@ -17,6 +17,12 @@ Use the Apache-2.0 **Qwen2.5-0.5B base** as the first config-only swap on the sa
 
 **Review point.** Inspect a trace, cross-decode archives in both directions offline, and compare size and runtime on a representative file before advancing.
 
+### Interactive interval trace
+
+The loopback server in `walkthrough.py` serves the page and computes traces using the same Python coder and predictor tables as the CLI. An optional observer records each integer interval update before renormalization. The server maps that update back to the original unit interval using exact rational arithmetic and formats the parent endpoints with increasing decimal precision. The browser animates the selected range and uses the recorded parent bounds as the zoomed axis labels in both directions.
+
+For a round-trip check, encode the greeting, decode its binary payload and decimal fraction with the same symbol count, and compare the text and parent bounds at every step. [Walkthrough instructions](README.md#interactive-interval-walkthrough)
+
 ### First experiment results
 
 Both language implementations produced identical archives and matching per-token table hashes in fresh processes for both checkpoints. Cross-decoding recovered the input exactly. Additional SmolLM2 checks covered empty text, CRLF, combining characters, literal special-token text and context resets.

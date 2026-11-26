@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Arithmetic coding walkthrough</title>
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:#f5f7f6;color:#192e29;font:16px/1.55 "DM Sans",system-ui,sans-serif}main{max-width:1080px;margin:auto;padding:clamp(20px,5vw,65px)}h1,h2,p{margin:0}h1{font:500 clamp(32px,5vw,56px)/1.12 Georgia,serif;letter-spacing:-.04em;margin-bottom:30px}h2{font:500 25px Georgia,serif}form,article{background:#fff;border:1px solid #cbd6d0;border-radius:14px;padding:clamp(16px,3vw,30px);margin:16px 0}label{display:grid;gap:5px;font-weight:600}.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.wide{grid-column:1/-1}select,textarea,input,button{font:inherit}select,textarea,input{border:1px solid #9aafa5;border-radius:6px;background:white;color:inherit;padding:9px;min-width:0}textarea,output,code,.axis{font-family:"IBM Plex Mono",ui-monospace,monospace}textarea{resize:vertical}button{border:1px solid #9aafa5;background:#fff;color:inherit;border-radius:6px;padding:8px 15px;cursor:pointer}button.primary{background:#185941;color:white;border-color:#185941}button:disabled{opacity:.5;cursor:default}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.row h2{margin-right:auto}.axis{display:flex;justify-content:space-between;font-size:14px}.track{position:relative;background:#dfeae4;height:34px;border-radius:4px;overflow:hidden}.band{position:absolute;height:100%;min-width:2px;background:#288064;transition:left .4s,width .4s}.marker{position:absolute;height:100%;border-left:3px solid #92274d}.meta{color:#415b50;margin:16px 0 4px}.controls{margin-top:20px}#status{color:#863515}output{display:block;overflow-wrap:anywhere;white-space:pre-wrap;margin-bottom:12px}#detail{min-height:2em}button:focus-visible,:focus-visible{outline:3px solid #267ba2;outline-offset:2px}@media(max-width:560px){.grid{grid-template-columns:1fr}}@media(prefers-reduced-motion:reduce){.band{transition:none}}
+#zoomLeft,#zoomRight{max-width:48%;overflow-wrap:anywhere}#zoomRight{text-align:right}
+</style>
+<main><h1>Arithmetic coding walkthrough</h1>
+<form id="form"><div class="grid">
+<label>Direction<select id="action"><option value="encode">Encode text</option><option value="decode">Decode a value</option></select></label>
+<label>Probability model<select id="model"><option value="english">Fixed English · bytes</option></select></label>
+<label class="wide"><span id="caption">Input text</span><textarea rows="2" id="input">Hello, World!</textarea></label>
+<label id="formatLabel" hidden>Value format<select id="format"><option value="binary">Binary payload bits</option><option value="decimal">Decimal fraction [0, 1)</option></select></label>
+<label id="countLabel" hidden><span id="countCaption">Byte count</span><input id="count" type="number" min="0" max="256" step="1" value="13"></label>
+<div class="wide row"><button class="primary" id="run">Start walkthrough</button><span id="status" role="status"></span></div></div></form>
+<article id="view" hidden><div class="row"><h2>Interval trace</h2><span id="counter"></span></div>
+<p id="detail" aria-live="polite" class="meta"></p>
+<p class="meta">Full interval</p><div class="track"><span class="band" id="global"></span></div><div class="axis"><span>0</span><span>1</span></div>
+<p class="meta">Current step · zoomed to the preceding interval</p><div class="track"><span class="band" id="zoom"></span><span id="marker" class="marker" hidden></span></div><div class="axis"><span id="zoomLeft">0</span><span id="zoomRight">1</span></div>
+<p id="slice"></p><div class="controls row"><button id="prev">Previous</button><button id="next" class="primary">Next</button><button id="play">Play</button></div></article>
+<article id="result" hidden><h2 id="resultTitle"></h2><div id="values"></div><button id="reverse" hidden>Decode this payload</button></article>
+</main><script>
+const el=id=>document.getElementById(id);
+let trace=null, step=0, timer=null, job=0, draft='Hello, World!', encoded='';
+function stop(){clearInterval(timer);timer=null;el('play').textContent='Play'}
+function invalidate(){job++;stop();trace=null;el('view').hidden=el('result').hidden=true;el('status').textContent='';el('run').disabled=false}
+function mode(){const decoding=el('action').value==='decode';el('formatLabel').hidden=el('countLabel').hidden=!decoding;el('countCaption').textContent=el('model').value==='english'?'Byte count (UTF-8)':'Token count';el('caption').textContent=decoding?'Encoded value':'Input text'}
+function band(id,l,r){el(id).style.left=(l*100)+'%';el(id).style.width=((r-l)*100)+'%'}
+function value(label,v){const p=document.createElement('p'),out=document.createElement('output');p.className='meta';p.textContent=label;out.textContent=v;el('values').append(p,out)}
+function draw(){
+ const n=trace.count,s=trace.steps[step-1],dec=el('action').value==='decode';
+ el('counter').textContent='Step '+step+' of '+n;
+ el('detail').textContent=s?(dec?'Recovered ':'Selected ')+s.label+' · symbol '+s.symbol+' · probability '+(100*s.probability).toPrecision(4)+'%':'Start with the full interval [0, 1).';
+ band('global',...(s?s.absolute:[0,1]));band('zoom',s?s.left:0,s?s.right:1);
+ const edges=s?s.parent_labels:['0','1'];
+ for(const [index,id] of ['zoomLeft','zoomRight'].entries()){
+   const label=edges[index];
+   el(id).textContent=label.length>32?label.slice(0,8)+'…'+label.slice(-12):label;
+   el(id).title=label;el(id).setAttribute('aria-label',label);
+ }
+ el('slice').textContent=s?'Selected slice: '+(s.left*100).toFixed(5)+'% to '+(s.right*100).toFixed(5)+'%'+(dec?' · line marks the encoded value':''):'';
+ el('marker').hidden=!(s&&dec);if(s&&dec)el('marker').style.left=s.marker*100+'%';
+ el('prev').disabled=step===0;el('next').disabled=el('play').disabled=step===n;
+ el('result').hidden=step!==n;if(step===n){stop();el('values').replaceChildren();el('resultTitle').textContent=dec?'Decoded message':'Encoded payload';
+ if(dec){value('Text',trace.text);value('Bytes (hex)',trace.hex)}else{value('Binary',trace.binary);value('Decimal fraction',trace.fraction);value(el('model').value==='english'?'Byte count':'Token count',n)}
+ el('reverse').hidden=dec}
+}
+async function run(){invalidate();const id=job;el('run').disabled=true;el('status').textContent='Computing intervals…';
+ try{const res=await fetch('/trace',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:el('action').value,model:el('model').value,input:el('input').value,format:el('format').value,count:el('count').valueAsNumber})});
+ const data=await res.json();if(id!==job)return;if(!res.ok)throw Error(data.error);trace=data;step=0;el('view').hidden=false;el('status').textContent='';draw()}
+ catch(e){if(id===job)el('status').textContent=e.message}finally{if(id===job)el('run').disabled=false}}
+el('form').onsubmit=e=>{e.preventDefault();run()};
+el('form').oninput=invalidate;
+el('action').onchange=()=>{if(el('action').value==='decode'){draft=el('input').value;el('input').value=encoded}else{encoded=el('input').value;el('input').value=draft}mode()};
+el('model').onchange=mode;
+el('next').onclick=()=>{stop();step++;draw()};el('prev').onclick=()=>{stop();step--;draw()};
+el('play').onclick=()=>{if(timer){stop();return}el('play').textContent='Pause';timer=setInterval(()=>{step++;draw()},800)};
+el('reverse').onclick=()=>{draft=el('input').value;encoded=trace.binary;el('count').value=trace.count;el('action').value='decode';el('format').value='binary';el('input').value=encoded;mode();run()};
+async function init(){try{const response=await fetch('/models');for(const name of await response.json()){el('model').add(new Option(name+' · local tokens',name))}await run()}catch(e){el('status').textContent='Start walkthrough.py and open its local URL.'}}
+init();
+</script></html>

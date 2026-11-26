@@ -17,6 +17,16 @@ python3 arithtext.py encode examples/hello.txt --shannon
 
 Build the Rust CLI and library with `cargo build --release --offline`. Neural examples below use the project virtual environment and local GGUF weights. See [model setup](#model-setup-on-macos).
 
+## Interactive interval walkthrough
+
+From the repository root, run `python3 walkthrough.py` for fixed English or `.venv/bin/python walkthrough.py` to also use installed neural models. Open [the local walkthrough](http://127.0.0.1:8765/). The server runs on your machine. To choose another port, pass `--port 8766` and open the URL printed at startup.
+
+Start with **Hello, World!** and **Fixed English**. Use **Next**, **Previous**, or **Play**. The upper bar places each selected interval on the original [0, 1) scale. The lower bar zooms into the **preceding interval**. Its endpoint labels give the preceding interval’s bounds on the original scale. For example, after encoding `H`, the next step zooms from about **0.156151 to 0.157729** to show where `e` fits. Hover over an abbreviated endpoint to see the full displayed value.
+
+Choose **Decode this payload** at the last step to replay the same intervals from the decoder’s perspective. To start from your own value, choose **Decode a value**, select the same model, and paste the binary payload (preserving leading zeros) or the decimal fraction from `--decimal-fraction`. Supply the UTF-8 byte count for fixed English or the token count for a neural model. The marker shows where the encoded value falls in each zoomed interval.
+
+Each trace supports up to 256 symbols. The model menu reads local TOML profiles from `profiles/`. To try SmolLM2 or Qwen, first install the corresponding weights using the [model setup instructions](#model-setup-on-macos).
+
 ## CLI options
 
 | Argument | Meaning |

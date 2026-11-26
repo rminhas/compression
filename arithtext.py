@@ -36,7 +36,7 @@ def encode(data, config="english"):
                        len(payload), zlib.crc32(data)) + payload
 
 
-def encode_symbols(steps):
+def encode_symbols(steps, observe=None):
     payload = bytearray()
     bits = pending = low = 0
     high = MASK
@@ -57,8 +57,11 @@ def encode_symbols(steps):
 
     for cdf, symbol in steps:
         width = high - low + 1
+        parent_low = low
         high = low + width * cdf[symbol + 1] // cdf[-1] - 1
         low += width * cdf[symbol] // cdf[-1]
+        if observe is not None:
+            observe(symbol, parent_low, width, low, high + 1)
         while True:
             if high < HALF:
                 emit(0)
@@ -97,7 +100,7 @@ def decode(archive, config="english"):
     return data
 
 
-def decode_symbols(payload, tables):
+def decode_symbols(payload, tables, observe=None):
     length = len(payload)
     position = 0
 
@@ -112,11 +115,14 @@ def decode_symbols(payload, tables):
         value = 2 * value + bit()
     for cdf in tables:
         width = high - low + 1
+        parent_low = low
         slot = ((value - low + 1) * cdf[-1] - 1) // width
         symbol = bisect_right(cdf, slot) - 1
         yield symbol
         high = low + width * cdf[symbol + 1] // cdf[-1] - 1
         low += width * cdf[symbol] // cdf[-1]
+        if observe is not None:
+            observe(symbol, parent_low, width, low, high + 1)
         while True:
             if high < HALF:
                 base = 0
