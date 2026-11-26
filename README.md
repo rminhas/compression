@@ -1,8 +1,8 @@
-# Arithmetic coding for English text
+# Lossless arithmetic coding for text and binary files
 
 This project explores how a predictor’s probabilities become a lossless compressed file. Independent Python and Rust arithmetic coders can read each other’s archives. Start with fixed byte probabilities, then use a local language model to predict each token from the decoded prefix. The project was inspired by [3Blue1Brown’s lesson on arithmetic coding](https://www.3blue1brown.com/?lesson=arithmetic-codes).
 
-Arithmetic coding for text is implemented. The [technical plan](TECHNICAL_PLAN.md) records measurements and the planned prequential and binary-file experiments. The [requirements](BRD.md) describe the learning goals.
+The text compressor supports fixed byte probabilities and frozen language models. The experimental Python binary codec learns byte frequencies or transitions as it reads each file. Both encoders support `--compare-gzip`. See the [binary experiment](BYTE_EXPERIMENT.md), [technical plan and results](TECHNICAL_PLAN.md), and [project requirements](BRD.md).
 
 ## Try it from a fresh clone
 
@@ -49,6 +49,8 @@ complete archives. A negative archive-minus-gzip value means the selected model
 saved bytes over gzip. Run `python3 byte_experiment.py --compare-gzip` to see
 the comparison for each original and shuffled fixture.
 
+On the 16,384-byte alternating binary fixture, gzip used 54 bytes and the previous-byte model used 438. After shuffling those same bytes, the frequency model used 2,310 bytes, the previous-byte model used 2,484, and gzip used 2,751. [Complete binary results](byte_results.csv)
+
 ### Shakespeare length comparison
 
 [The opening dialogue of *Coriolanus*](examples/coriolanus.txt) gives a 12,853-byte public-domain Shakespeare fixture. It is the first 474 lines of the [Tiny Shakespeare transcription at a fixed revision](https://github.com/karpathy/char-rnn/blob/6f9487a6fe5b420b7ca9afb0d7c078e37c1d1b4e/data/tinyshakespeare/input.txt), from the First Citizen's opening speech through Brutus's "Lets along." It contains speaker labels and dialogue. SHA-256: `55059cecf4250f774128408d063c4e74359dea7691254bece78957857ff2d367`.
@@ -60,6 +62,8 @@ Each row compresses a prefix of this same file from a fresh start. Archive sizes
 | 304 | 247 | 198 | 114 | 116 |
 | 4,506 | 3,103 | 2,183 | 810 | 870 |
 | 12,853 | 8,995 | 5,793 | 2,288 | 2,469 |
+
+SmolLM2 and Qwen produced full-scene archives 60.5% and 57.4% smaller than gzip, respectively. Both had their largest percentage advantage on the 4,506-byte prefix.
 
 All nine arithmetic archives decoded byte for byte on Linux with the Python coder, llama-cpp-python 0.3.16 and NumPy 2.0.2. Shakespeare is widely published, so these results alone cannot establish performance on unseen prose.
 
