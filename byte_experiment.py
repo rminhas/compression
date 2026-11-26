@@ -4,6 +4,7 @@ import gzip
 import math
 import random
 
+from arithtext import gzip_size
 from byte_codec import HEADER, MODELS, decode, encode
 
 
@@ -38,19 +39,29 @@ def compare(data, model):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--plot")
+    parser.add_argument("--compare-gzip", action="store_true",
+                        help="include complete gzip sizes and signed archive-size differences")
     args = parser.parse_args()
     if args.plot:
         import matplotlib.pyplot as plt
         fig, axes = plt.subplots(3, 2, figsize=(10, 8), constrained_layout=True)
-    print("fixture,sequence,input_bytes,model,payload_bits_per_byte,archive_bits_per_byte")
+    header = "fixture,sequence,input_bytes,model,payload_bits_per_byte,archive_bits_per_byte"
+    if args.compare_gzip:
+        header += ",archive_bytes,gzip_bytes,archive_minus_gzip_bytes"
+    print(header)
     for row, (name, original) in enumerate(fixtures()):
         shuffled = bytearray(original)
         random.Random(2026).shuffle(shuffled)
         for col, (sequence, data) in enumerate((("original", original), ("shuffled", shuffled))):
+            if args.compare_gzip:
+                baseline = gzip_size(data)
             for model in MODELS:
                 size, positions, costs = compare(data, model)
-                print(f"{name},{sequence},{len(data)},{model},"
+                result = (f"{name},{sequence},{len(data)},{model},"
                       f"{8*(size-HEADER.size)/len(data):.4f},{8*size/len(data):.4f}")
+                if args.compare_gzip:
+                    result += f",{size},{baseline},{size - baseline}"
+                print(result)
                 if args.plot:
                     ax = axes[row, col]
                     ax.plot(positions, costs, label=model)
