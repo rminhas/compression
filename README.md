@@ -49,6 +49,35 @@ complete archives. A negative archive-minus-gzip value means the selected model
 saved bytes over gzip. Run `python3 byte_experiment.py --compare-gzip` to see
 the comparison for each original and shuffled fixture.
 
+### Shakespeare length comparison
+
+[The opening dialogue of *Coriolanus*](examples/coriolanus.txt) gives a 12,853-byte public-domain Shakespeare fixture. It is the first 474 lines of the [Tiny Shakespeare transcription at a fixed revision](https://github.com/karpathy/char-rnn/blob/6f9487a6fe5b420b7ca9afb0d7c078e37c1d1b4e/data/tinyshakespeare/input.txt), from the First Citizen's opening speech through Brutus's "Lets along." It contains speaker labels and dialogue. SHA-256: `55059cecf4250f774128408d063c4e74359dea7691254bece78957857ff2d367`.
+
+Each row compresses a prefix of this same file from a fresh start. Archive sizes include headers. Model weights are shared by encoder and decoder and excluded from the archive sizes. The neural profiles reset context every 512 tokens. The gzip comparison uses level 9 and mtime 0.
+
+| Original bytes | Fixed English | gzip -9 | SmolLM2 | Qwen |
+|---:|---:|---:|---:|---:|
+| 304 | 247 | 198 | 114 | 116 |
+| 4,506 | 3,103 | 2,183 | 810 | 870 |
+| 12,853 | 8,995 | 5,793 | 2,288 | 2,469 |
+
+All nine arithmetic archives decoded byte for byte on Linux with the Python coder, llama-cpp-python 0.3.16 and NumPy 2.0.2. Shakespeare is widely published, so these results alone cannot establish performance on unseen prose.
+
+To reproduce the full-scene comparison with the project environment and model weights installed:
+
+```sh
+src=examples/coriolanus.txt
+python3 arithtext.py encode "$src" --compare-gzip
+for model in smollm2 qwen; do
+    profile="profiles/$model.toml"
+    .venv/bin/python arithtext.py encode "$src" "/tmp/$model.art" --config "$profile" --compare-gzip
+    .venv/bin/python arithtext.py decode "/tmp/$model.art" "/tmp/$model.restored" --config "$profile"
+    cmp "$src" "/tmp/$model.restored"
+done
+```
+
+For a shorter row, first run `head -c 304 examples/coriolanus.txt > /tmp/coriolanus-prefix.txt` (or use 4506), then repeat with `src=/tmp/coriolanus-prefix.txt`.
+
 ## Neural example
 
 Start in the repository root. The 13-byte greeting in `examples/hello.txt` has no trailing newline. These commands use the local SmolLM2 model, encode with Python, then decode with Rust.
