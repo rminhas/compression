@@ -1,5 +1,7 @@
 # Technical plan
 
+The text experiment and walkthrough are complete. Development is paused. The next discussion starts at [Prequential coding for arbitrary files](#2-prequential-coding-for-arbitrary-files). Review each experiment before starting the next. For the local text models, acceptable runtime and memory budgets remain open. To verify offline operation, stage dependencies and weights, disable networking, and cross-decode in fresh Python and Rust processes.
+
 ## 1. Arithmetic coding for text
 
 1. **Trace one message on paper.** Give A probability 3/4 and B probability 1/4. For AB, the interval goes from [0, 1) to [0, 3/4) to [9/16, 3/4). Knowing the message length, the decoder can recover both symbols from any number in that last interval. Use this as the first shared fixture.
@@ -43,10 +45,22 @@ The neural header occupies 64 bytes. On the paragraph, SmolLM2 saved 206 bytes i
 
 Timings are single fresh-process measurements on the local Mac and include checking the model hash and loading it. See README.md to reproduce the benchmark and inspect the token trace. Review the arithmetic results before starting the next experiment.
 
-## 2. Prequential coding
+## 2. Prequential coding for arbitrary files
 
-Reuse the arithmetic coder. Start a smoothed byte-frequency predictor from agreed counts, predict and code one byte, then update counts after that byte is known on both sides. Compare with the same predictor frozen at its initial counts on repeated text and on a file whose style changes halfway through. Plot cumulative bits against position to see the cost of learning. Consider blockwise neural updates only after this experiment.
+**Question for the next iteration:** How much does a general-purpose compressor gain from learning which bytes occur, and how much more can it gain from learning their order? The existing arithmetic coder already accepts all 256 byte values. Keep it fixed and vary only the predictor. A frozen language model can condition on the decoded prefix. A prequential model also learns from each byte as it arrives.
 
-## 3. Binary and image files
+| Predictor | Information available before the next byte |
+|---|---|
+| Fixed uniform | Every byte has probability 1/256, an ideal cost of eight bits per byte. |
+| Adaptive byte frequencies (order zero) | One count table learns the distribution of bytes across the file. |
+| Adaptive transitions (order one) | The previous decoded byte selects a count table for its 256 possible successors. |
 
-Start with a byte-context predictor on arbitrary files. Then try a reversible left-neighbor pixel difference on an uncompressed grayscale PGM and code the residuals, preserving header bytes exactly. Compare raw-byte and residual coding on the same image. Include an already-compressed PNG as a control for the byte predictor. Measure archive size against the original file and verify exact recovery.
+Start every count at one and reset at the start of each file. Predict using the current counts, encode or decode the byte, **then** increment its count on both sides. With shared initialization and update rules, the decoder reconstructs the tables directly. Define the first-byte distribution and a deterministic rule for rescaling large counts before implementing the comparison.
+
+For a worked example, use the alternating hexadecimal bytes `A7 02 A7 02 …`. If all *n* previous observations after `A7` were `02`, the order-one model predicts `02` with probability *(n + 1)/(n + 256)*. Its ideal cost falls from 8 bits on the first observation to roughly 1 bit after 255 matching observations. Order zero learns the two frequent values. Order one can additionally learn which one comes next. Rare contexts have few observations and can cost more bits than a simpler predictor.
+
+**Proposed comparison.** Run all three predictors on each original file and on the same reproducibly shuffled copy. Shuffling preserves byte counts while disrupting transitions. Compare order zero against uniform to measure gains from frequency, then compare order one against order zero before and after shuffling to investigate gains from order. Include repeated data, a file whose distribution changes halfway through, and an already-compressed file. Plot cumulative bits against position to expose startup cost and adaptation. Report payload and complete archive bits per original byte, and verify exact file recovery for every run. Keep blockwise neural adaptation as a later question.
+
+## 3. Format-specific follow-up
+
+The current priority is arbitrary file bytes. A later image experiment could predict a grayscale pixel from its left neighbor and encode the difference modulo 256. Compare a smooth gradient with a shuffled copy containing the same pixels. Their pixel histograms match, while the distributions of neighboring differences can vary substantially. Preserve the header and other original bytes for a file-exact PGM round trip. Reconstructing pixels from a PNG is a different success criterion from reproducing its original compressed byte stream and metadata.
