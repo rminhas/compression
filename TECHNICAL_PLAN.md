@@ -1,6 +1,6 @@
 # Technical plan
 
-The text experiment and walkthrough are complete. Development is paused. The next discussion starts at [Prequential coding for arbitrary files](#2-prequential-coding-for-arbitrary-files). Review each experiment before starting the next. For the local text models, acceptable runtime and memory budgets remain open. To verify offline operation, stage dependencies and weights, disable networking, and cross-decode in fresh Python and Rust processes.
+The text walkthrough, Shakespeare length comparison, and arbitrary-byte experiment are complete. Open questions include neural compression on previously unseen prose, acceptable runtime and memory budgets, and the proposed grayscale image experiment in section 3. Offline cross-decoding with networking disabled remains a separate verification step.
 
 ## 1. Arithmetic coding for text
 
@@ -45,9 +45,13 @@ The neural header occupies 64 bytes. On the paragraph, SmolLM2 saved 206 bytes i
 
 Timings are single fresh-process measurements on the local Mac and include checking the model hash and loading it. See README.md to reproduce the benchmark and inspect the token trace. Review the arithmetic results before starting the next experiment.
 
+### Text length and gzip
+
+Three prefixes of the same Shakespeare scene were encoded independently. SmolLM2 beat gzip level 9 by 42.4%, 62.9%, and 60.5% on inputs of 304, 4,506, and 12,853 bytes. Qwen also beat gzip at all three lengths. Longer inputs spread the 64-byte neural header over more text, but gzip also benefits from repetition. This experiment does not isolate prior exposure to Shakespeare. All 12 archives across fixed English, gzip, SmolLM2, and Qwen recovered the original bytes. The size comparison assumes both endpoints already have the model weights. [Measurements and reproduction commands](README.md#shakespeare-length-comparison)
+
 ## 2. Prequential coding for arbitrary files
 
-**Question for the next iteration:** How much does a general-purpose compressor gain from learning which bytes occur, and how much more can it gain from learning their order? The existing arithmetic coder already accepts all 256 byte values. Keep it fixed and vary only the predictor. A frozen language model can condition on the decoded prefix. A prequential model also learns from each byte as it arrives.
+**Experiment question.** How much does a general-purpose compressor gain from learning which bytes occur, and how much more can it gain from learning their order? The existing arithmetic coder already accepts all 256 byte values. Keep it fixed and vary only the predictor. A frozen language model can condition on the decoded prefix. A prequential model also learns from each byte as it arrives.
 
 | Predictor | Information available before the next byte |
 |---|---|
@@ -55,12 +59,12 @@ Timings are single fresh-process measurements on the local Mac and include check
 | Adaptive byte frequencies (order zero) | One count table learns the distribution of bytes across the file. |
 | Adaptive transitions (order one) | The previous decoded byte selects a count table for its 256 possible successors. |
 
-Start every count at one and reset at the start of each file. Predict using the current counts, encode or decode the byte, **then** increment its count on both sides. With shared initialization and update rules, the decoder reconstructs the tables directly. Define the first-byte distribution and a deterministic rule for rescaling large counts before implementing the comparison.
+Start every count at one and reset at the start of each file. Predict using the current counts, encode or decode the byte, **then** increment its count on both sides. With shared initialization and update rules, the decoder reconstructs the tables directly. All models start with a uniform first-byte distribution. When an adaptive row reaches a total of 32,768, both sides halve its counts, rounding each up.
 
 For a worked example, use the alternating hexadecimal bytes `A7 02 A7 02 …`. If all *n* previous observations after `A7` were `02`, the order-one model predicts `02` with probability *(n + 1)/(n + 256)*. Its ideal cost falls from 8 bits on the first observation to roughly 1 bit after 255 matching observations. Order zero learns the two frequent values. Order one can additionally learn which one comes next. Rare contexts have few observations and can cost more bits than a simpler predictor.
 
-**Proposed comparison.** Run all three predictors on each original file and on the same reproducibly shuffled copy. Shuffling preserves byte counts while disrupting transitions. Compare order zero against uniform to measure gains from frequency, then compare order one against order zero before and after shuffling to investigate gains from order. Include repeated data, a file whose distribution changes halfway through, and an already-compressed file. Plot cumulative bits against position to expose startup cost and adaptation. Report payload and complete archive bits per original byte, and verify exact file recovery for every run. Keep blockwise neural adaptation as a later question.
+**Completed comparison.** All 18 Python archives recovered the original bytes across three fixtures, two orderings, and three predictors. On alternating bytes, order one improved on order zero (438 versus 2,310 archive bytes), while gzip compressed the same input to 54 bytes. After shuffling, both adaptive models beat gzip. The regime-switch fixture also benefited from context before shuffling. All three predictors expanded the already-compressed gzip fixture. The benchmark records payload and whole-archive rates and can plot cumulative ideal bits. [Results](byte_results.csv) · [Method and commands](BYTE_EXPERIMENT.md)
 
 ## 3. Format-specific follow-up
 
-The current priority is arbitrary file bytes. A later image experiment could predict a grayscale pixel from its left neighbor and encode the difference modulo 256. Compare a smooth gradient with a shuffled copy containing the same pixels. Their pixel histograms match, while the distributions of neighboring differences can vary substantially. Preserve the header and other original bytes for a file-exact PGM round trip. Reconstructing pixels from a PNG is a different success criterion from reproducing its original compressed byte stream and metadata.
+A proposed follow-up would predict a grayscale pixel from its left neighbor and encode the difference modulo 256. Compare a smooth gradient with a shuffled copy containing the same pixels. Their pixel histograms match, while the distributions of neighboring differences can vary substantially. Preserve the header and other original bytes for a file-exact PGM round trip. Reconstructing pixels from a PNG is a different success criterion from reproducing its original compressed byte stream and metadata.
