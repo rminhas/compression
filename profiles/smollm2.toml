@@ -1,0 +1,4 @@
+# https://huggingface.co/prithivMLmods/SmolLM2-360M-GGUF/resolve/603cc6aad6311c2d6426a175c176769eac8cb780/SmolLM2-360M%20.F16.gguf
+model = "../models/smollm2-f16.gguf"
+sha256 = "3d0c4979e7a9be460fb0f53120654965830e0dbbb50a66a5d5f5c0c2094ce1ae"
+context = 512

@@ -1,0 +1,4 @@
+# https://huggingface.co/mradermacher/Qwen2.5-0.5B-GGUF/resolve/87d752690ccba5de5aa9eb4045cc0e930899b0ef/Qwen2.5-0.5B.f16.gguf
+model = "../models/qwen-f16.gguf"
+sha256 = "9d02fbf7a765b568f87df3756fff29fac1557faeb551482906bbb5190d2b5f95"
+context = 512
