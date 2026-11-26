@@ -38,6 +38,17 @@ Each trace supports up to 256 symbols. The model menu reads local TOML profiles 
 | `--shannon` | Compare payload bits per character with the printed-English reference. |
 | `-h`, `--help` | Show full usage and examples for the selected CLI. |
 
+### Compare with gzip
+
+Run `python3 arithtext.py encode examples/prose.txt --compare-gzip` for a size report.
+The same flag works with `--config`, `--impl rust`, and the experimental
+`python3 byte_codec.py encode INPUT --model order1 --compare-gzip`.
+Both commands accept an output path to save the archive alongside the stderr report.
+Each comparison compresses the original bytes with gzip level 9 and counts the
+complete archives. A negative archive-minus-gzip value means the selected model
+saved bytes over gzip. Run `python3 byte_experiment.py --compare-gzip` to see
+the comparison for each original and shuffled fixture.
+
 ## Neural example
 
 Start in the repository root. The 13-byte greeting in `examples/hello.txt` has no trailing newline. These commands use the local SmolLM2 model, encode with Python, then decode with Rust.
