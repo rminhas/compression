@@ -6,7 +6,6 @@ from bisect import bisect_right
 from itertools import accumulate
 from pathlib import Path
 import struct
-import subprocess
 import sys
 import zlib
 
@@ -29,7 +28,7 @@ def table(profile):
 def encode(data, config="english"):
     if str(config).endswith(".toml"):
         from neural import transform
-        return transform("encode", data, config, "python")
+        return transform("encode", data, config)
     cdf = table(config)
     payload = encode_symbols((cdf, symbol) for symbol in data)
     return HEADER.pack(b"ART1", int(config == "english"), len(data),
@@ -85,7 +84,7 @@ def encode_symbols(steps, observe=None):
 def decode(archive, config="english"):
     if str(config).endswith(".toml"):
         from neural import transform
-        return transform("decode", archive, config, "python")
+        return transform("decode", archive, config)
     cdf = table(config)
     if len(archive) < HEADER.size:
         raise ValueError("truncated header")
@@ -179,7 +178,7 @@ def main():
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""Examples (from the project directory)
   .venv/bin/python arithtext.py encode examples/hello.txt hello.art
-  .venv/bin/python arithtext.py decode hello.art restored.txt --impl rust
+  .venv/bin/python arithtext.py decode hello.art restored.txt
   .venv/bin/python arithtext.py encode examples/hello.txt --config profiles/smollm2.toml --decimal
 
 Keep the binary archive for decoding. Decimal displays omit the header,
@@ -204,9 +203,6 @@ including the model identifier and message length.""")
                         help="profile file. Default: fixed English byte weights. Use profiles/uniform for equal byte weights "
                              "or profiles/smollm2.toml or profiles/qwen.toml for UTF-8 text with a local model. "
                              "Use the matching profile to decode")
-    parser.add_argument("--impl", choices=["python", "rust"], default="python",
-                        help="arithmetic coder implementation (default: python). Rust requires a release build. "
-                             "Both use the same predictor for neural profiles")
     args = parser.parse_intermixed_args()
     show_decimal = args.decimal or args.decimal_fraction
     if show_decimal and args.action != "encode":
@@ -217,15 +213,13 @@ including the model identifier and message length.""")
     if not (show_decimal or args.shannon) and args.output is None:
         parser.error("an output path is required for binary output")
     neural_profile = args.config and args.config.suffix == ".toml"
-    data = None
-    if neural_profile or args.shannon or args.impl == "python" or args.word:
-        data = sys.stdin.buffer.read() if str(args.input) == "-" else args.input.read_bytes()
+    data = sys.stdin.buffer.read() if str(args.input) == "-" else args.input.read_bytes()
     if args.word and args.action == "encode":
         from wordtext import extract
         data = extract(data)
     if neural_profile:
         from neural import HEADER as archive_header, transform
-        result = transform(args.action, data, args.config, args.impl, stats)
+        result = transform(args.action, data, args.config, stats)
     else:
         archive_header = HEADER
         config = args.config.read_text().strip() if args.config else "english"
@@ -234,13 +228,8 @@ including the model identifier and message length.""")
             ideal = math.fsum(count * math.log2(cdf[-1] / (cdf[b+1] - cdf[b]))
                               for b, count in Counter(data).items())
             stats.update(ideal_bits=ideal, rounded_bits=ideal)
-        if args.impl == "rust":
-            exe = Path(__file__).resolve().parent / "target/release/arithtext"
-            source = "-" if data is not None else args.input
-            result = subprocess.check_output([exe, args.action, source, "-", config], input=data)
-        else:
-            codec = encode if args.action == "encode" else decode
-            result = codec(data, config)
+        codec = encode if args.action == "encode" else decode
+        result = codec(data, config)
     if args.shannon:
         print(shannon_report(data, stats["ideal_bits"], stats["rounded_bits"],
                              len(result), archive_header.size), file=sys.stderr)
@@ -261,5 +250,5 @@ including the model identifier and message length.""")
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+    except (OSError, ValueError) as error:
         sys.exit(str(error))

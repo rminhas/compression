@@ -1,3 +1,4 @@
+import sys
 import subprocess
 import tempfile
 import unittest
@@ -12,7 +13,7 @@ class ArithmeticTests(unittest.TestCase):
         self.assertEqual(greeting, b"Hello, World!")
         self.assertEqual(ac.encode(greeting)[25:].hex(), "281a981064a69565ea8ac0")
 
-    def test_static_cross_decode(self):
+    def test_static_cli_round_trip(self):
         cases = [b"", b"x", bytes(range(256))*4, b"e"*8193, "e\u0301\r\n😀".encode()]
         with tempfile.TemporaryDirectory() as tmp:
             src, archive, out = [Path(tmp)/name for name in ("input", "archive", "out")]
@@ -20,9 +21,9 @@ class ArithmeticTests(unittest.TestCase):
                 for case in cases:
                     src.write_bytes(case)
                     archive.write_bytes(ac.encode(case, profile))
-                    subprocess.run(["target/release/arithtext", "decode", archive, out, profile], check=True)
+                    subprocess.run([sys.executable, "arithtext.py", "decode", archive, out, "--config", Path("profiles")/profile], check=True)
                     self.assertEqual(out.read_bytes(), case)
-                    subprocess.run(["target/release/arithtext", "encode", src, archive, profile], check=True)
+                    subprocess.run([sys.executable, "arithtext.py", "encode", src, archive, "--config", Path("profiles")/profile], check=True)
                     self.assertEqual(archive.read_bytes(), ac.encode(case, profile))
                     self.assertEqual(ac.decode(archive.read_bytes(), profile), case)
 

@@ -1,4 +1,4 @@
-"""Frozen next-token predictor shared by the Rust and Python entropy coders."""
+"""Frozen next-token predictor for neural arithmetic coding."""
 import configparser
 import hashlib
 import json
@@ -75,10 +75,8 @@ class Predictor:
         self.rounded_bits -= math.log2((table[token+1] - table[token]) / TOTAL)
 
 
-def transform(action, data, profile, impl, stats=None):
+def transform(action, data, profile, stats=None):
     import arithtext
-    import native
-    coder = native if impl == "rust" else arithtext
     predictor = Predictor(Path(profile))
     try:
         if action == "encode":
@@ -93,7 +91,7 @@ def transform(action, data, profile, impl, stats=None):
                     predictor.account(cdf, token)
                     yield cdf, token
                     previous = token
-            payload = coder.encode_symbols(steps())
+            payload = arithtext.encode_symbols(steps())
             result = HEADER.pack(b"AN01", predictor.fingerprint, len(data), len(tokens),
                                  len(payload), zlib.crc32(data)) + payload
         else:
@@ -108,7 +106,7 @@ def transform(action, data, profile, impl, stats=None):
             def tables():
                 for _ in range(count):
                     yield predictor.table(tokens[-1] if tokens else None)
-            tokens.extend(coder.decode_symbols(payload, tables()))
+            tokens.extend(arithtext.decode_symbols(payload, tables()))
             result = predictor.lm.detokenize(tokens)
             if len(result) != size or zlib.crc32(result) != crc:
                 raise ValueError("decoded size or checksum mismatch")

@@ -6,7 +6,6 @@ Approved experiment sequence. Review each experiment before moving to the next. 
 |---|---|
 | Start with arithmetic coding for text | Encode and decode a short example by hand, then recover the exact UTF-8 bytes of real files, including whitespace and Unicode. |
 | Visualize encoding and decoding | Step through a text input and replay its binary payload or decimal fraction. Check that the zoomed bar labels the preceding interval’s absolute endpoints at every step for fixed English and local neural profiles. |
-| Learn both Python and Rust | Exercise both APIs and the CLI. Compare the two implementations on identical inputs and predictions. |
 | Run locally without internet access | With dependencies and model files staged locally, start fresh processes and encode and decode with networking disabled. Assets can be transferred from another machine. |
 | Use a compact open-source predictor | Record license, artifact size, peak memory, speed and compression on the user's Mac before settling on a default. |
 | Replace the model through configuration alone | Run the same commands and API calls with two supported local model profiles. Decode each archive with the matching model. |

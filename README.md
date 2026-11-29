@@ -1,6 +1,6 @@
 # Arithmetic coding for English text
 
-This project explores how a predictor’s probabilities become a lossless compressed file. Independent Python and Rust arithmetic coders can read each other’s archives. Start with fixed byte probabilities, then use a local language model to predict each token from the decoded prefix. The project was inspired by [3Blue1Brown’s lesson on arithmetic coding](https://www.3blue1brown.com/?lesson=arithmetic-codes).
+This project explores how a predictor’s probabilities become a lossless compressed file. Start with fixed byte probabilities, then use a local language model to predict each token from the decoded prefix. The project was inspired by [3Blue1Brown’s lesson on arithmetic coding](https://www.3blue1brown.com/?lesson=arithmetic-codes).
 
 Arithmetic coding for text is implemented. The [technical plan](TECHNICAL_PLAN.md) records measurements and the planned prequential and binary-file experiments. The [requirements](BRD.md) describe the learning goals.
 
@@ -15,7 +15,7 @@ cmp examples/hello.txt /tmp/hello.txt
 python3 arithtext.py encode examples/hello.txt --shannon
 ```
 
-Build the Rust CLI and library with `cargo build --release --offline`. Neural examples below use the project virtual environment and local GGUF weights. See [model setup](#model-setup-on-macos).
+Neural examples below use the project virtual environment and local GGUF weights. See [model setup](#model-setup-on-macos).
 
 ## Interactive interval walkthrough
 
@@ -33,7 +33,6 @@ Each trace supports up to 256 symbols. The model menu reads local TOML profiles 
 |---|---|
 | `encode\|decode INPUT [OUTPUT]` | Write an archive or restore a file. Use `-` as the output for stdout. |
 | `--config PROFILE` | Select fixed English (default), fixed uniform, or a local neural TOML profile. Use the same profile to decode. |
-| `--impl python\|rust` | Choose the arithmetic coder. Python is the default. |
 | `--decimal` or `--decimal-fraction` | Display the payload as an integer or an exact fraction. |
 | `--word` | Read Word body text on encode or write a new Word document on decode (.docx). |
 | `--shannon` | Compare payload bits per character with the printed-English reference. |
@@ -72,12 +71,12 @@ python3 arithtext.py decode /tmp/declaration.art - | gzip -9 -n -c | wc -c
 
 ## Neural example
 
-Start in the repository root. The 13-byte greeting in `examples/hello.txt` has no trailing newline. These commands use the local SmolLM2 model, encode with Python, then decode with Rust.
+Start in the repository root. The 13-byte greeting in `examples/hello.txt` has no trailing newline. These commands use the local SmolLM2 model, encode the greeting, then decode it.
 
 ```sh
 .venv/bin/python trace.py examples/hello.txt --config profiles/smollm2.toml
 .venv/bin/python arithtext.py encode examples/hello.txt /tmp/hello.art --config profiles/smollm2.toml
-.venv/bin/python arithtext.py decode /tmp/hello.art /tmp/hello.txt --impl rust --config profiles/smollm2.toml
+.venv/bin/python arithtext.py decode /tmp/hello.art /tmp/hello.txt --config profiles/smollm2.toml
 cmp examples/hello.txt /tmp/hello.txt
 ```
 
@@ -101,7 +100,7 @@ The primary reference is approximately **1 bit per character**. Shannon estimate
 
 The separate model cross-entropy sums −log₂ of the model probabilities of the observed symbols and divides by the original character count. The integer-table ideal uses the probabilities actually passed to the coder. Payload size includes finalization and byte padding. Whole-archive size adds the header. The report goes to stderr and works alongside file output or a decimal display.
 
-## Library APIs
+## Python library API
 
 Python takes bytes and returns bytes. Run the neural example in the project virtual environment.
 
@@ -113,15 +112,6 @@ archive = encode(b"Hello, World!", config)
 assert decode(archive, config) == b"Hello, World!"
 ```
 
-Rust accepts byte slices and returns a result containing a byte vector. The fixed profiles run entirely in Rust. With a TOML profile, the Rust API starts the project-local Python predictor and uses the native Rust library for interval coding.
-
-```rust
-let config = "profiles/smollm2.toml";
-let archive = arithtext::encode(b"Hello, World!", config)?;
-let recovered = arithtext::decode(&archive, config)?;
-assert_eq!(recovered, b"Hello, World!");
-```
-
 ## Reproduce the experiment
 
 ```sh
@@ -130,26 +120,25 @@ assert_eq!(recovered, b"Hello, World!");
 .venv/bin/python benchmark.py examples/prose.txt --config profiles/qwen.toml
 ```
 
-The benchmark encodes and decodes in four fresh processes, compares the archives byte for byte, compares hashes of all cumulative frequency tables, and checks both recovered files. It reports gzip size, model prediction cost, integer-table cost, framing overhead (archive minus payload), throughput, timed inference and peak process memory on macOS. Total time includes model verification, loading and teardown. The 304-byte prose fixture is a short original passage for a repeatable comparison. Model files are shared between archives and required for decoding.
+The benchmark encodes and decodes in separate Python processes, compares hashes of all cumulative frequency tables, and checks the recovered file. It reports gzip size, model prediction cost, integer-table cost, framing overhead (archive minus payload), throughput, timed inference and peak process memory on macOS. Total time includes model verification, loading and teardown. The 304-byte prose fixture is a short original passage for a repeatable comparison. Model files are shared between archives and required for decoding.
 
 ## Model setup on macOS
 
-For a fresh clone on Apple Silicon, create a Python 3.9 virtual environment with `python3.9 -m venv .venv` and install the pinned dependencies with `.venv/bin/pip install -r requirements.txt`. Create a `models` directory. Download the GGUF at the URL in the first line of the desired [SmolLM2](profiles/smollm2.toml) or [Qwen](profiles/qwen.toml) profile and save it at the path specified there, relative to the profile directory. Each run verifies its SHA-256 digest. Build Rust before using the Rust backend or benchmark. After setup, encoding and decoding run offline.
+For a fresh clone on Apple Silicon, create a Python 3.9 virtual environment with `python3.9 -m venv .venv` and install the pinned dependencies with `.venv/bin/pip install -r requirements.txt`. Create a `models` directory. Download the GGUF at the URL in the first line of the desired [SmolLM2](profiles/smollm2.toml) or [Qwen](profiles/qwen.toml) profile and save it at the path specified there, relative to the profile directory. Each run verifies its SHA-256 digest. After setup, encoding and decoding run offline.
 
 ### Existing offline workspace
 
-The prepared workspace contains the built Rust executable and shared library under `target/release`, local GGUF files under `models`, and the Python runtime dependencies under `.venv`. The TOML profiles give immutable source URLs and SHA-256 digests for the GGUF files, including their embedded tokenizers. The checkpoint and runtime fingerprint in each neural archive must match the local decoder.
+The prepared workspace contains local GGUF files under `models` and the Python runtime dependencies under `.venv`. The TOML profiles give immutable source URLs and SHA-256 digests for the GGUF files, including their embedded tokenizers. The checkpoint and runtime fingerprint in each neural archive must match the local decoder.
 
-To recreate the virtual environment on this Mac using the staged Python 3.9 wheels, use the same system Python and ABI. To rebuild Rust from source, use Cargo with an installed Rust toolchain. The Rust crate has no third-party dependencies.
+To recreate the virtual environment on this Mac using the staged Python 3.9 wheels, use the same system Python and ABI.
 
 ```sh
 /usr/bin/python3 -m venv .venv
 .venv/bin/pip install --no-index --find-links=.wheels -r requirements.txt
-cargo build --release --offline
 ```
 
 ## Archive format
 
-Both coders use an inclusive 32-bit interval, big-endian headers and most-significant-bit-first payloads. Each update partitions the current width in proportion to the cumulative integer counts. Common leading bits are emitted immediately. When only the middle half is occupied, the coder defers the next bit and counts pending complements. Finalization emits a distinguishing bit and pending complements, then zero-pads to a whole byte. Decoding reads implicit zero bits past the final byte and stops at the recorded symbol count.
+The coder uses an inclusive 32-bit interval, big-endian headers and most-significant-bit-first payloads. Each update partitions the current width in proportion to the cumulative integer counts. Common leading bits are emitted immediately. When only the middle half is occupied, the coder defers the next bit and counts pending complements. Finalization emits a distinguishing bit and pending complements, then zero-pads to a whole byte. Decoding reads implicit zero bits past the final byte and stops at the recorded symbol count.
 
 The 25-byte ART1 header contains a four-byte magic, one-byte fixed profile ID, unsigned 64-bit byte and payload lengths, and a CRC-32 of the original. The 64-byte AN01 header contains a magic, 32-byte profile fingerprint, unsigned 64-bit byte, token and payload lengths, and a CRC-32. The profile binds the GGUF digest, inference library build, numerical library version and context length. AN01 fixes the integer total at 2²⁴, with largest-remainder allocation and token-ID tie breaking. Each block starts from the model's BOS token (ID zero if absent). At the context limit, both sides discard the previous context and predict from this seed again. Files are processed in memory.

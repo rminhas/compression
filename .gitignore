@@ -1,5 +1,4 @@
 .venv/
 models/
-target/
 __pycache__/
 .wheels/
