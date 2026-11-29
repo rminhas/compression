@@ -1,6 +1,6 @@
 # Technical plan
 
-The text compressor, Word document support, and interactive walkthrough are implemented in Python with a browser interface for the walkthrough. The proposed binary-file experiments in sections 2 and 3 are deferred. For the local text models, acceptable runtime and memory budgets remain open. To verify offline operation, stage dependencies and weights, disable networking, and encode and decode in fresh Python processes.
+The text compressor, Word document support, and interactive walkthrough are implemented in Python with a browser interface for the walkthrough. The byte-prediction comparison is complete. The [RAW photo experiment](RAW_EXPERIMENT.md) is paused pending a stronger approach. For the local text models, acceptable runtime and memory budgets remain open. To verify offline operation, stage dependencies and weights, disable networking, and encode and decode in fresh Python processes.
 
 Update this plan in the same change whenever the implementation, supported workflows, experimental results, or project priorities change in a way that affects it.
 
@@ -57,7 +57,7 @@ Timings are single fresh-process measurements on the local Mac and include check
 
 ## 2. Prequential coding for arbitrary files
 
-**Question for the next iteration:** How much does a general-purpose compressor gain from learning which bytes occur, and how much more can it gain from learning their order? The existing arithmetic coder already accepts all 256 byte values. Keep it fixed and vary only the predictor. A frozen language model can condition on the decoded prefix. A prequential model also learns from each byte as it arrives.
+How much does a general-purpose compressor gain from learning which bytes occur, and how much more can it gain from learning their order? The existing arithmetic coder already accepts all 256 byte values. Keep it fixed and vary only the predictor. A frozen language model can condition on the decoded prefix. A prequential model also learns from each byte as it arrives.
 
 | Predictor | Information available before the next byte |
 |---|---|
@@ -65,12 +65,14 @@ Timings are single fresh-process measurements on the local Mac and include check
 | Adaptive byte frequencies (order zero) | One count table learns the distribution of bytes across the file. |
 | Adaptive transitions (order one) | The previous decoded byte selects a count table for its 256 possible successors. |
 
-Start every count at one and reset at the start of each file. Predict using the current counts, encode or decode the byte, **then** increment its count on both sides. With shared initialization and update rules, the decoder reconstructs the tables directly. Define the first-byte distribution and a deterministic rule for rescaling large counts before implementing the comparison.
+Start every count at one and reset at the start of each file. Predict using the current counts, encode or decode the byte, **then** increment its count on both sides. With shared initialization and update rules, the decoder reconstructs the tables directly. The experiment used a uniform first-byte distribution and halved counts, rounding up, when a row total reached 32,768.
 
 For a worked example, use the alternating hexadecimal bytes `A7 02 A7 02 …`. If all *n* previous observations after `A7` were `02`, the order-one model predicts `02` with probability *(n + 1)/(n + 256)*. Its ideal cost falls from 8 bits on the first observation to roughly 1 bit after 255 matching observations. Order zero learns the two frequent values. Order one can additionally learn which one comes next. Rare contexts have few observations and can cost more bits than a simpler predictor.
 
-**Proposed comparison.** Run all three predictors on each original file and on the same reproducibly shuffled copy. Shuffling preserves byte counts while disrupting transitions. Compare order zero against uniform to measure gains from frequency, then compare order one against order zero before and after shuffling to investigate gains from order. Include repeated data, a file whose distribution changes halfway through, and an already-compressed file. Plot cumulative bits against position to expose startup cost and adaptation. Report payload and complete archive bits per original byte, and verify exact file recovery for every run. Keep blockwise neural adaptation as a later question.
+All 18 predictor runs recovered their input exactly. On 16,384 alternating bytes, order one used 438 archive bytes, order zero used 2,310 and gzip used 54. After shuffling, order zero beat order one (2,310 versus 2,484 bytes). All three predictors expanded the already-compressed gzip fixture. The [measurement table](byte_results.csv) records every run.
+
+A separate comparison on three prefixes of the same Shakespeare scene found SmolLM2 archives 42.4%, 62.9% and 60.5% smaller than gzip at 304, 4,506 and 12,853 input bytes respectively. These figures exclude the shared model weights. Prior training exposure to the text was unknown.
 
 ## 3. Format-specific follow-up
 
-After the deferred byte-prediction experiments, an image experiment could predict a grayscale pixel from its left neighbor and encode the difference modulo 256. Compare a smooth gradient with a shuffled copy containing the same pixels. Their pixel histograms match, while the distributions of neighboring differences can vary substantially. Preserve the header and other original bytes for a file-exact PGM round trip. Reconstructing pixels from a PNG is a different success criterion from reproducing its original compressed byte stream and metadata.
+A separate, untested grayscale exercise could predict a grayscale pixel from its left neighbor and encode the difference modulo 256. Compare a smooth gradient with a shuffled copy containing the same pixels. Their pixel histograms match, while the distributions of neighboring differences can vary substantially. Preserve the header and other original bytes for a file-exact PGM round trip. Reconstructing pixels from a PNG is a different success criterion from reproducing its original compressed byte stream and metadata.
