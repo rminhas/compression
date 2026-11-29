@@ -1,6 +1,6 @@
 # Arithmetic coding for English text
 
-This project explores how a predictor’s probabilities become a lossless compressed file. Start with fixed byte probabilities, then use a local language model to predict each token from the decoded prefix. The project was inspired by [3Blue1Brown’s lesson on arithmetic coding](https://www.3blue1brown.com/?lesson=arithmetic-codes).
+This project explores how a predictor’s probabilities become a lossless compressed file. Start with fixed byte probabilities, then use a local language model to predict each token from the decoded prefix. The project was inspired by [3Blue1Brown’s lesson on arithmetic coding](https://www.3blue1brown.com/?lesson=arithmetic-codes) and the [Hutter Prize](https://prize.hutter1.net/), which challenges entrants to losslessly compress one gigabyte of English Wikipedia, counting the decompressor in the total size.
 
 Arithmetic coding for text is implemented. The [technical plan](TECHNICAL_PLAN.md) records measurements and the planned prequential and binary-file experiments. The [requirements](BRD.md) describe the learning goals.
 
