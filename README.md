@@ -21,9 +21,9 @@ Build the Rust CLI and library with `cargo build --release --offline`. Neural ex
 
 From the repository root, run `python3 walkthrough.py` for fixed English or `.venv/bin/python walkthrough.py` to also use installed neural models. Open [the local walkthrough](http://127.0.0.1:8765/). The server runs on your machine. To choose another port, pass `--port 8766` and open the URL printed at startup.
 
-Start with **Hello, World!** and **Fixed English**. Use **Next**, **Previous**, or **Play**. The upper bar places each selected interval on the original [0, 1) scale. The lower bar zooms into the **preceding interval**. Its endpoint labels give the preceding interval’s bounds on the original scale. For example, after encoding `H`, the next step zooms from about **0.156151 to 0.157729** to show where `e` fits. Hover over an abbreviated endpoint to see the full displayed value.
+The sample greeting opens at step zero. Choose **Binary payload bits** or **Decimal fraction** for the encoded value. To trace your own text, edit the greeting and choose **Start encoding walkthrough**. Use **Next**, **Previous**, or **Play**. The upper bar places each selected interval on the original [0, 1) scale. The lower bar zooms into the **preceding interval**. Its endpoint labels give the preceding interval’s bounds on the original scale. For example, after encoding `H`, the next step zooms from about **0.156151 to 0.157729** to show where `e` fits. Hover over an abbreviated endpoint to see the full displayed value.
 
-Choose **Decode this payload** at the last step to replay the same intervals from the decoder’s perspective. To start from your own value, choose **Decode a value**, select the same model, and paste the binary payload (preserving leading zeros) or the decimal fraction from `--decimal-fraction`. Supply the UTF-8 byte count for fixed English or the token count for a neural model. The marker shows where the encoded value falls in each zoomed interval.
+To start directly with decoding, paste the binary payload (including leading zeros) or decimal fraction into **Encoded value**, select its format and matching model, enter the original UTF-8 byte count or neural token count, and choose **Decode value**. The final encoding step fills the same editable box in the selected format and sets the count automatically. The result shows the compressed payload size in bytes and its average bits per Unicode code point, including byte padding and excluding the archive header. The marker shows where the encoded value falls in each zoomed interval.
 
 Each trace supports up to 256 symbols. The model menu reads local TOML profiles from `profiles/`. To try SmolLM2 or Qwen, first install the corresponding weights using the [model setup instructions](#model-setup-on-macos).
 
@@ -35,8 +35,40 @@ Each trace supports up to 256 symbols. The model menu reads local TOML profiles 
 | `--config PROFILE` | Select fixed English (default), fixed uniform, or a local neural TOML profile. Use the same profile to decode. |
 | `--impl python\|rust` | Choose the arithmetic coder. Python is the default. |
 | `--decimal` or `--decimal-fraction` | Display the payload as an integer or an exact fraction. |
+| `--word` | Read Word body text on encode or write a new Word document on decode (.docx). |
 | `--shannon` | Compare payload bits per character with the printed-English reference. |
 | `-h`, `--help` | Show full usage and examples for the selected CLI. |
+
+## Word documents
+
+From the repository root, encode the included Declaration of Independence and decode it into a new Word file. The example includes all 56 signers. [National Archives transcript](https://www.archives.gov/founding-docs/declaration-transcript)
+
+```sh
+python3 arithtext.py encode examples/declaration-of-independence.docx /tmp/declaration.art --word
+python3 arithtext.py decode /tmp/declaration.art /tmp/declaration-restored.docx --word
+```
+
+To use SmolLM2, run both commands with `.venv/bin/python` and append `--config profiles/smollm2.toml` to each.
+
+Choose `--word` independently at either end. A Word input produces an ordinary text archive, and an existing UTF-8 text archive can be decoded into Word. Use the matching model profile as usual. Paragraphs (including those in table cells) and manual line breaks become newlines. Tabs and blank paragraphs are preserved. Word output uses plain paragraphs and normalizes line endings. Formatting, images, table layout, headers, and footers are omitted. For legacy `.doc` files, save a `.docx` copy first.
+
+### Declaration of Independence compression results
+
+The example Word file is 40,932 bytes. Each compressor received the same extracted body text, including the signers (9,300 UTF-8 bytes, 9,257 Unicode code points). Size reductions are relative to those 9,300 bytes. Archive sizes include all headers and trailers.
+
+| Method | Archive bytes | Payload bits per character | Archive bits per character | Size reduction |
+|---|---:|---:|---:|---:|
+| Fixed English (default) | 6,115 | 5.26 | 5.28 | 34.2% |
+| gzip (`-9 -n`, Apple gzip 479) | 4,112 | 3.54 | 3.55 | 55.8% |
+| SmolLM2 (`profiles/smollm2.toml`) | 586 | 0.45 | 0.51 | 93.7% |
+
+On this document, gzip saved 2,003 bytes over fixed English. SmolLM2 saved another 3,526 bytes over gzip (85.7% smaller). The SmolLM2 archive assumes the decoder already has the matching model weights.
+
+To reproduce the comparison, add `--shannon` to either encoding command for payload and archive bits per character. After running the fixed English example above, decode its archive to stdout to feed the identical text to gzip:
+
+```sh
+python3 arithtext.py decode /tmp/declaration.art - | gzip -9 -n -c | wc -c
+```
 
 ## Neural example
 

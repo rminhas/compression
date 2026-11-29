@@ -187,12 +187,14 @@ including the model identifier and message length.""")
     parser.add_argument("action", choices=["encode", "decode"],
                         help="encode writes a compressed archive by default; decode restores the original bytes")
     parser.add_argument("input", type=Path,
-                        help="source file for encode, or binary archive for decode. With a neural profile, '-' reads stdin")
+                        help="source file for encode, or binary archive for decode. '-' reads stdin")
     parser.add_argument("output", type=Path, nargs="?",
                         help="destination file (overwritten) or '-' for stdout. Optional for decimal or --shannon reports")
     parser.add_argument("--shannon", action="store_true",
                         help="encode only: compare payload bits per character with Shannon's published estimate for printed English on stderr. "
                              "Omit OUTPUT to show the report alone")
+    parser.add_argument("--word", action="store_true",
+                        help="encode the body text of a .docx file, or decode UTF-8 text into a new .docx")
     formats = parser.add_mutually_exclusive_group()
     formats.add_argument("--decimal", action="store_true",
                          help="encode only: print the payload bytes as one unsigned big-endian decimal integer")
@@ -214,14 +216,19 @@ including the model identifier and message length.""")
     stats = {} if args.shannon else None
     if not (show_decimal or args.shannon) and args.output is None:
         parser.error("an output path is required for binary output")
-    if args.config and args.config.suffix == ".toml":
-        from neural import HEADER as archive_header, transform
+    neural_profile = args.config and args.config.suffix == ".toml"
+    data = None
+    if neural_profile or args.shannon or args.impl == "python" or args.word:
         data = sys.stdin.buffer.read() if str(args.input) == "-" else args.input.read_bytes()
+    if args.word and args.action == "encode":
+        from wordtext import extract
+        data = extract(data)
+    if neural_profile:
+        from neural import HEADER as archive_header, transform
         result = transform(args.action, data, args.config, args.impl, stats)
     else:
         archive_header = HEADER
         config = args.config.read_text().strip() if args.config else "english"
-        data = args.input.read_bytes() if args.shannon or args.impl == "python" else None
         if args.shannon:
             cdf = table(config)
             ideal = math.fsum(count * math.log2(cdf[-1] / (cdf[b+1] - cdf[b]))
@@ -229,7 +236,7 @@ including the model identifier and message length.""")
             stats.update(ideal_bits=ideal, rounded_bits=ideal)
         if args.impl == "rust":
             exe = Path(__file__).resolve().parent / "target/release/arithtext"
-            source = "-" if args.shannon else args.input
+            source = "-" if data is not None else args.input
             result = subprocess.check_output([exe, args.action, source, "-", config], input=data)
         else:
             codec = encode if args.action == "encode" else decode
@@ -239,6 +246,9 @@ including the model identifier and message length.""")
                              len(result), archive_header.size), file=sys.stderr)
         if args.output is None and not show_decimal:
             return
+    if args.word and args.action == "decode":
+        from wordtext import create
+        result = create(result)
     if show_decimal:
         number = decimal_payload(result[archive_header.size:], args.decimal_fraction)
         result = (number + "\n").encode("ascii")
