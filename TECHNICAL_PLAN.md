@@ -1,6 +1,8 @@
 # Technical plan
 
-The text experiment and walkthrough are complete. Development is paused. The next discussion starts at [Prequential coding for arbitrary files](#2-prequential-coding-for-arbitrary-files). Review each experiment before starting the next. For the local text models, acceptable runtime and memory budgets remain open. To verify offline operation, stage dependencies and weights, disable networking, and encode and decode in fresh Python processes.
+The text compressor, Word document support, and interactive walkthrough are implemented in Python with a browser interface for the walkthrough. The proposed binary-file experiments in sections 2 and 3 are deferred. For the local text models, acceptable runtime and memory budgets remain open. To verify offline operation, stage dependencies and weights, disable networking, and encode and decode in fresh Python processes.
+
+Update this plan in the same change whenever the implementation, supported workflows, experimental results, or project priorities change in a way that affects it.
 
 ## 1. Arithmetic coding for text
 
@@ -10,6 +12,12 @@ The text experiment and walkthrough are complete. Development is paused. The nex
 4. **Make probability tables reproducible.** Use one pinned local llama.cpp CPU build with the same inference settings and token-at-a-time evaluation. A shared adapter converts logits into cumulative integer frequencies. Reserve one count per allowed token, allocate remaining counts proportionally and break remainder ties by token ID. Choose a total above both vocabulary sizes and within the coder's precision. Verify identical table hashes across fresh processes on this Mac before trusting neural archives. [llama.cpp](https://github.com/ggml-org/llama.cpp)
 5. **Expose the experiment.** Offer one CLI with encode, decode and a config path. The Python library exposes encode(input_bytes, config) and decode(archive_bytes, config). A versioned header records model and tokenizer fingerprints, inference and coding profile, token count, payload length and original byte length and checksum. Reject mismatched profiles, truncation and checksum failures. Keep exact model artifacts locally for future decoding.
 6. **Measure the result.** Show the payload and header sizes separately for `Hello, World!`. A short message can grow once framing is included. Use longer local English prose passages to compare predictors, plus empty, repeated and context-boundary cases to check correctness. For each corpus report ideal model cost (sum of negative log-base-two token probabilities), cost after integer rounding, payload bits and whole-archive bits per original byte. Compare against gzip on identical files. Report model disk size separately as a shared decoder dependency. Compare encode/decode throughput and peak memory, timing inference separately to distinguish it from arithmetic coding time.
+
+### Word documents and archive compatibility
+
+The CLI applies `--word` independently on encode and decode. On encode, it extracts UTF-8 body text from a `.docx`, including table-cell paragraphs, tabs and blank paragraphs. On decode, it writes the recovered text into a new Word document with plain paragraphs. The archive stores text only. Formatting, images, headers and footers are omitted.
+
+The same fixed (ART1) and neural (AN01) archives support both text and Word output. The CLI processes the full input in memory. For long inputs the SmolLM2 profile resets its prediction context every 512 tokens and continues. A 605-token Word round trip verified exact recovery of the extracted text across that boundary. [CLI examples](README.md#word-documents)
 
 ### Model choice
 
@@ -23,6 +31,8 @@ Use the Apache-2.0 **Qwen2.5-0.5B base** as the first config-only swap on the sa
 
 The loopback server in `walkthrough.py` serves the page and computes traces using the same Python coder and predictor tables as the CLI. An optional observer records each integer interval update before renormalization. The server maps that update back to the original unit interval using exact rational arithmetic and formats the parent endpoints with increasing decimal precision. The browser animates the selected range and uses the recorded parent bounds as the zoomed axis labels in both directions.
 
+The demo accepts a pasted binary payload or exact decimal fraction with the matching model and original symbol count. Each walkthrough supports up to 256 UTF-8 bytes for fixed English or 256 tokens for a neural model. On the final encoding step, it fills the same editable box and displays compressed payload bytes and average payload bits per Unicode code point. The calculation includes byte padding and excludes the archive header. The CLI’s `--shannon` report also gives the whole-archive rate.
+
 For a round-trip check, encode the greeting, decode its binary payload and decimal fraction with the same symbol count, and compare the text and parent bounds at every step. [Walkthrough instructions](README.md#interactive-interval-walkthrough)
 
 ### First experiment results
@@ -33,6 +43,8 @@ Encoding and decoding produced matching per-token table hashes in fresh processe
 |---|---:|---:|---:|---:|---:|
 | Greeting | 13 | 36 | 68 | 67 | 33 |
 | English paragraph | 304 | 220 | 98 | 97 | 207 |
+
+The Declaration of Independence example provides a longer Word input. Its body text occupies 9,300 UTF-8 bytes (9,257 Unicode code points). Fixed English produced a 6,115-byte archive, gzip at level 9 produced 4,112 bytes, and SmolLM2 produced 586 bytes. Those sizes include framing. SmolLM2’s 0.51 archive bits per character assumes the matching weights are already available to the decoder. [Measurements and reproduction commands](README.md#declaration-of-independence-compression-results)
 
 The neural header occupies 64 bytes. On the paragraph, SmolLM2 saved 206 bytes including framing and used about 768 MiB peak process memory. Qwen saved one additional byte and used about 1,057 MiB. The F16 GGUF artifacts occupy about 692 MiB and 948 MiB respectively. Keep SmolLM2 as the starting model for these experiments.
 
@@ -61,4 +73,4 @@ For a worked example, use the alternating hexadecimal bytes `A7 02 A7 02 …`. I
 
 ## 3. Format-specific follow-up
 
-The current priority is arbitrary file bytes. A later image experiment could predict a grayscale pixel from its left neighbor and encode the difference modulo 256. Compare a smooth gradient with a shuffled copy containing the same pixels. Their pixel histograms match, while the distributions of neighboring differences can vary substantially. Preserve the header and other original bytes for a file-exact PGM round trip. Reconstructing pixels from a PNG is a different success criterion from reproducing its original compressed byte stream and metadata.
+After the deferred byte-prediction experiments, an image experiment could predict a grayscale pixel from its left neighbor and encode the difference modulo 256. Compare a smooth gradient with a shuffled copy containing the same pixels. Their pixel histograms match, while the distributions of neighboring differences can vary substantially. Preserve the header and other original bytes for a file-exact PGM round trip. Reconstructing pixels from a PNG is a different success criterion from reproducing its original compressed byte stream and metadata.
